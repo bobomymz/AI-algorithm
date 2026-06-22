@@ -16,7 +16,7 @@ class NeuralNetwork:
     def __init__(self, input_size, hidden_layers, output_size):
         self.weights = []
         self.biases = []
-        self.activations = []
+        self.activations = [[0.0] * input_size]  # ← 初始就包含输入层
 
         # 输入层到第一个隐藏层
         prev_size = input_size
@@ -114,7 +114,7 @@ class DataPointDialog(simpledialog.Dialog):
             entry.grid(row=0, column=i + 1, padx=2, pady=2)
             self.input_entries.append(entry)
 
-        tk.Label(master, text="目标值:").grid(row=1, column=0, sticky="w")
+        tk.Label(master, text="目标值（0/1）:").grid(row=1, column=0, sticky="w")
         self.output_entries = []
         for i in range(self.output_size):
             entry = tk.Entry(master, width=8)
@@ -169,6 +169,7 @@ class NeuralNetworkVisualizer(tk.Tk):
         self.data_colors = ["#FF5252", "#FFC107", "#448AFF", "#4CAF50"]  # 不同类别的颜色
 
         self.create_widgets()
+
 
     def create_widgets(self):
         # 控制面板
@@ -270,17 +271,11 @@ class NeuralNetworkVisualizer(tk.Tk):
         result_frame = tk.Frame(test_frame, bg="#e0e0e0")
         result_frame.grid(row=2, column=0, columnspan=2, sticky="ew", pady=5)
 
-        tk.Label(result_frame, text="测试结果:", bg="#e0e0e0").pack(side=tk.LEFT, padx=(0, 5))
-        self.test_result_var = tk.StringVar(value="等待测试...")
-        self.test_result_label = tk.Label(result_frame, textvariable=self.test_result_var,
-                                          bg="white", relief=tk.SUNKEN, width=15)
-        self.test_result_label.pack(side=tk.LEFT, fill=tk.X, expand=True)
-
-        # 激活值可视化
-        tk.Label(test_frame, text="激活值:", bg="#e0e0e0").grid(row=3, column=0, sticky="w", pady=5)
-        self.activation_canvas = tk.Canvas(test_frame, height=100, bg="white",
-                                           highlightthickness=1, highlightbackground="#BDBDBD")
-        self.activation_canvas.grid(row=4, column=0, columnspan=2, sticky="ew", pady=5)
+        #tk.Label(result_frame, text="测试结果:", bg="#e0e0e0").pack(side=tk.LEFT, padx=(0, 5))
+        #self.test_result_var = tk.StringVar(value="等待测试...")
+        #self.test_result_label = tk.Label(result_frame, textvariable=self.test_result_var,
+        #                                  bg="white", relief=tk.SUNKEN, width=15)
+        #self.test_result_label.pack(side=tk.LEFT, fill=tk.X, expand=True)
 
         # 可视化区域
         vis_frame = tk.Frame(self, bg="white")
@@ -292,7 +287,7 @@ class NeuralNetworkVisualizer(tk.Tk):
 
         # 状态栏
         self.status = tk.StringVar(value="准备就绪")
-        status_bar = tk.Label(self, textvariable=self.status, bd=1, relief=tk.SUNKEN, anchor=tk.W)
+        status_bar = tk.Label(result_frame, textvariable=self.status, bd=1, relief=tk.SUNKEN, anchor=tk.W)
         status_bar.pack(side=tk.BOTTOM, fill=tk.X)
 
     def create_network(self):
@@ -311,9 +306,9 @@ class NeuralNetworkVisualizer(tk.Tk):
             self.nn = NeuralNetwork(input_size, hidden_layers, output_size)
             self.current_epoch = 0
             self.error_history = []
-            self.status.set(f"创建了神经网络: 输入层={input_size}, 隐藏层={hidden_layers}, 输出层={output_size}")
             self.update_data_list()
             self.visualize_network()
+            messagebox.showinfo("提示",f"创建了神经网络: 输入层={input_size}, 隐藏层={hidden_layers}, 输出层={output_size}")
         except Exception as e:
             messagebox.showerror("错误", f"创建网络时出错: {str(e)}")
 
@@ -353,6 +348,11 @@ class NeuralNetworkVisualizer(tk.Tk):
                     self.canvas.create_text(x - neuron_radius - 20, y,
                                             text=f"{self.nn.biases[layer_idx - 1][neuron_idx]:.2f}",
                                             font=("Arial", 12), fill="#000000")
+                # 在绘制神经元的循环中，如果能获取激活值，则显示
+                if layer_idx > 0 and hasattr(self.nn, 'activations') and layer_idx < len(self.nn.activations):
+                    act_val = self.nn.activations[layer_idx][neuron_idx]
+                    self.canvas.create_text(x, y, text=f"{act_val:.2f}",
+                                            font=("Arial", 8), fill="#333")        
 
             # 绘制连接
             if layer_idx < layer_count - 1:
@@ -375,6 +375,7 @@ class NeuralNetworkVisualizer(tk.Tk):
                                                 fill=color, width=width_val)
 
         # 绘制图例
+        self.canvas.create_text(100, height - 80, text="激活值", fill="#333")
         self.canvas.create_text(100, height - 60, text="偏置", fill="#000000")
         self.canvas.create_text(100, height - 40, text="正向权重", fill="#4CAF50")
         self.canvas.create_text(100, height - 20, text="负向权重", fill="#E91E63")
@@ -668,7 +669,7 @@ class NeuralNetworkVisualizer(tk.Tk):
             self.data_listbox.insert(tk.END, f"#{i + 1}: [{input_str}] -> [{output_str}]")
 
         self.data_stats.set(f"数据点: {len(self.training_data)}")
-        self.status.set(f"数据点已更新，当前数量: {len(self.training_data)}")
+        #messagebox.showinfo("提示",f"数据点已更新，当前数量: {len(self.training_data)}")
 
     def add_data_point(self):
         """添加新的数据点"""
@@ -691,7 +692,7 @@ class NeuralNetworkVisualizer(tk.Tk):
 
             self.training_data.append(dialog.result)
             self.update_data_list()
-            self.status.set(f"添加了新的数据点: 输入={inputs}, 输出={targets}")
+            messagebox.showinfo("提示",f"添加了新的数据点: 输入={inputs}, 输出={targets}")
             self.visualize_network()
 
     def edit_data_point(self):
@@ -723,7 +724,7 @@ class NeuralNetworkVisualizer(tk.Tk):
 
             self.training_data[index] = dialog.result
             self.update_data_list()
-            self.status.set(f"更新了数据点 #{index + 1}")
+            messagebox.showinfo("提示",f"更新了数据点 #{index + 1}")
             self.visualize_network()
 
     def delete_data_point(self):
@@ -736,7 +737,7 @@ class NeuralNetworkVisualizer(tk.Tk):
         index = selected[0]
         deleted_point = self.training_data.pop(index)
         self.update_data_list()
-        self.status.set(f"删除了数据点 #{index + 1}")
+        messagebox.showinfo("提示",f"删除了数据点 #{index + 1}")
         self.visualize_network()
 
     def clear_data(self):
@@ -744,7 +745,7 @@ class NeuralNetworkVisualizer(tk.Tk):
         if messagebox.askyesno("确认", "确定要清除所有训练数据吗？"):
             self.training_data = []
             self.update_data_list()
-            self.status.set("训练数据已清除")
+            messagebox.showinfo("提示","训练数据已清除")
             self.visualize_network()
 
     def add_xor_samples(self):
@@ -768,7 +769,7 @@ class NeuralNetworkVisualizer(tk.Tk):
             self.training_data.append(sample)
 
         self.update_data_list()
-        self.status.set("已添加4个XOR样本数据")
+        messagebox.showinfo("提示","已添加4个XOR样本数据")
         self.visualize_network()
 
     def train_network(self):
@@ -783,7 +784,6 @@ class NeuralNetworkVisualizer(tk.Tk):
         epochs = self.epochs_var.get()
         learning_rate = self.lr_var.get()
 
-        # self.status.set(f"训练中... 0/{epochs} 次迭代")
         self.update()
 
         for epoch in range(epochs):
@@ -818,43 +818,95 @@ class NeuralNetworkVisualizer(tk.Tk):
                 correct += 1
 
         accuracy = correct / len(self.training_data) * 100
-        self.status.set(f"训练完成! 准确率: {accuracy:.2f}%")
+        #self.status.set(f"训练完成! 准确率: {accuracy:.2f}%")
         messagebox.showinfo("训练完成", f"神经网络训练完成!\n准确率: {accuracy:.2f}%")
 
     def reset_network(self):
         if self.nn is not None:
             self.create_network()
-            self.status.set("神经网络已重置")
+            messagebox.showinfo("提示","神经网络已重置")
+
+
+    def show_test_result_window(self, inputs, outputs):
+        """弹出一个独立窗口显示详细的测试结果与每层激活值"""
+        result_win = tk.Toplevel(self)
+        result_win.title("测试结果")
+        result_win.geometry("400x500")
+        result_win.configure(bg="#f5f5f5")
+        
+        # 标题
+        tk.Label(result_win, text="神经网络测试结果", font=("Arial", 14, "bold"),
+                bg="#f5f5f5").pack(pady=10)
+        
+        # 输入值
+        input_frame = tk.LabelFrame(result_win, text="输入值", bg="#f5f5f5")
+        input_frame.pack(fill="x", padx=10, pady=5)
+        input_str = ", ".join(f"{x:.4f}" for x in inputs)
+        tk.Label(input_frame, text=input_str, bg="white", relief="sunken",
+                anchor="w", padx=10, pady=5).pack(fill="x")
+        
+        # 输出值
+        output_frame = tk.LabelFrame(result_win, text="输出值", bg="#f5f5f5")
+        output_frame.pack(fill="x", padx=10, pady=5)
+        output_str = ", ".join(f"{x:.4f}" for x in outputs)
+        tk.Label(output_frame, text=output_str, bg="white", relief="sunken",
+                anchor="w", padx=10, pady=5).pack(fill="x")
+        
+        # 二分类预测（如果输出维度为1）
+        if len(outputs) == 1:
+            pred_class = 1 if outputs[0] > 0.5 else 0
+            pred_prob = outputs[0] if pred_class == 1 else 1 - outputs[0]
+            pred_frame = tk.LabelFrame(result_win, text="分类预测", bg="#f5f5f5")
+            pred_frame.pack(fill="x", padx=10, pady=5)
+            tk.Label(pred_frame, text=f"预测类别: {pred_class}　　置信度: {pred_prob:.2%}",
+                    bg="white", relief="sunken", anchor="w", padx=10, pady=5).pack(fill="x")
+        
+        # 各层激活值
+        act_frame = tk.LabelFrame(result_win, text="各层神经元激活值", bg="#f5f5f5")
+        act_frame.pack(fill="both", expand=True, padx=10, pady=5)
+        
+        # 使用带滚动条的 Text 展示
+        text_widget = tk.Text(act_frame, width=45, height=15, font=("Courier", 10))
+        scrollbar = tk.Scrollbar(act_frame, command=text_widget.yview)
+        text_widget.configure(yscrollcommand=scrollbar.set)
+        text_widget.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+        
+        # 插入激活值文本
+        for layer_idx, activations in enumerate(self.nn.activations):
+            text_widget.insert(tk.END, f"层 {layer_idx} (共{len(activations)}个神经元):\n")
+            for neuron_idx, act in enumerate(activations):
+                text_widget.insert(tk.END, f"  神经元{neuron_idx+1}: {act:.6f}\n")
+            text_widget.insert(tk.END, "\n")
+        text_widget.config(state="disabled")  # 只读
+        
+        # 关闭按钮
+        tk.Button(result_win, text="关闭", command=result_win.destroy,
+                bg="#9E9E9E", fg="white", width=10).pack(pady=10)
 
     def run_test(self):
-        """运行用户测试：前向传播而不更新权重"""
         if self.nn is None:
             messagebox.showerror("错误", "请先创建神经网络")
             return
 
-        # 获取用户输入
         input_str = self.test_input_var.get()
-
         try:
-            # 解析输入数据
             inputs = [float(x.strip()) for x in input_str.split(",")]
-
-            # 验证输入维度
             if len(inputs) != self.nn.layers[0]:
-                messagebox.showerror("错误",
-                                     f"输入维度应为{self.nn.layers[0]}，实际为{len(inputs)}")
+                messagebox.showerror("错误", f"输入维度应为{self.nn.layers[0]}，实际为{len(inputs)}")
                 return
-
-            # 执行前向传播
+            
             outputs = self.nn.feedforward(inputs)
+            
 
-            # 格式化输出结果
-            output_str = ", ".join(f"{x:.4f}" for x in outputs)
-            self.test_result_var.set(output_str)
-            self.status.set(f"测试完成: 输入={inputs} → 输出={outputs}")
+            # 弹出详细结果窗口
+            self.show_test_result_window(inputs, outputs)
 
-            # 可视化激活值
+            # 保留主界面激活值可视化条状图
             self.visualize_activations()
+
+            # 刷新主画布上的激活值标注
+            self.visualize_network()   
 
         except ValueError:
             messagebox.showerror("错误", "请输入有效的数字，用英文逗号','分隔")
